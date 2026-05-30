@@ -8,7 +8,7 @@ const AUTH_CONFIG = {
     
     // Default Password: furdtk2026
     // SHA-256 Hash of 'furdtk2026'
-    passwordHash: '7f8c050bc6a54bdc8f85f3408a6a6886e3f5d506abec7e9a8f4c4a6fa183c749'
+    passwordHash: '43a495c34c9c7932ddbcaaac71252774134683a01b4b7274f3ccaa297ed57ba1'
 };
 
 // Check if user is already authenticated in this session
