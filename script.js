@@ -121,11 +121,51 @@ function initPreloadedImages() {
         const div = document.createElement('div');
         div.className = 'image-option';
         div.dataset.id = img.id;
-        div.innerHTML = `<img src="${img.url}" alt="${img.name}" title="${img.name}">`;
+        
+        // Render image thumbnail and a delete button overlay
+        div.innerHTML = `
+            <img src="${img.url}" alt="${img.name}" title="${img.name}">
+            <button class="img-delete-btn" onclick="deleteImage('${img.id}', event)">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        `;
         div.onclick = () => selectPreloadedImage(img.id);
         preloadedImagesGrid.appendChild(div);
     });
 }
+
+// Delete an image from selection list and clean up references
+window.deleteImage = function(id, event) {
+    event.stopPropagation();
+    playAudioEffect('click');
+
+    if (imagesList.length <= 1) {
+        alert('يجب أن تتوفر صورة واحدة على الأقل في القائمة.');
+        return;
+    }
+
+    // Remove from array list
+    const index = imagesList.findIndex(img => img.id === id);
+    if (index !== -1) {
+        imagesList.splice(index, 1);
+    }
+
+    // Remove from image cache memory
+    delete imageCache[id];
+
+    // If any active slide was referencing the deleted image, fall back to the first available
+    slides.forEach(slide => {
+        if (slide.imageId === id) {
+            slide.imageId = imagesList[0].id;
+            slide.customImage = null;
+        }
+    });
+
+    // Re-render UI views
+    initPreloadedImages();
+    renderTimeline();
+    selectSlide(activeSlideIndex);
+};
 
 // Preload images into memory
 function preloadImages() {
@@ -824,19 +864,28 @@ function drawFrame(globalTime) {
     if (imgObj) {
         ctx.save();
         
-        let scale = 1.0;
-        let dx = 0;
-        let dy = 0;
+        let rotateRad = 0;
         
         // Define pan and zoom modifiers based on preset effects
         if (targetSlide.imageEffect === 'zoom-in') {
             scale = 1.0 + (0.15 * progress);
+        } else if (targetSlide.imageEffect === 'zoom-out') {
+            scale = 1.20 - (0.15 * progress);
         } else if (targetSlide.imageEffect === 'pan-right') {
             scale = 1.15;
             dx = -(scale - 1) * canvas.width * (1 - progress) * 0.5;
         } else if (targetSlide.imageEffect === 'pan-left') {
             scale = 1.15;
             dx = -(scale - 1) * canvas.width * progress * 0.5;
+        } else if (targetSlide.imageEffect === 'pan-up') {
+            scale = 1.15;
+            dy = (scale - 1) * canvas.height * (1 - progress) * 0.5;
+        } else if (targetSlide.imageEffect === 'pan-down') {
+            scale = 1.15;
+            dy = -(scale - 1) * canvas.height * (1 - progress) * 0.5;
+        } else if (targetSlide.imageEffect === 'rotate-zoom') {
+            scale = 1.0 + (0.12 * progress);
+            rotateRad = (1.5 * progress) * Math.PI / 180; // 0 to 1.5 degrees
         }
 
         // Draw image keeping ratio
@@ -845,6 +894,13 @@ function drawFrame(globalTime) {
         const h = imgObj.height * scaleFactor;
         const x = (canvas.width - w) / 2 + dx;
         const y = (canvas.height - h) / 2 + dy;
+
+        // Apply rotation if needed
+        if (rotateRad !== 0) {
+            ctx.translate(canvas.width / 2, canvas.height / 2);
+            ctx.rotate(rotateRad);
+            ctx.translate(-canvas.width / 2, -canvas.height / 2);
+        }
 
         if (targetSlide.imageId === 'brand_logo') {
             // Crop out the 8% white outer borders from the source image
@@ -934,7 +990,15 @@ function drawTextWithEffects(slide, progress) {
     
     let alpha = 1.0;
     let offsetY = 0;
-    let letterRevealCount = 1.0; // for split-reveal
+    let letterRevealCount = 1.0;
+    let scaleFactor = 1.0;
+
+    // Stable state pulsating for Neon-pulse
+    if (effect === 'neon-pulse') {
+        ctx.shadowColor = 'rgba(163, 230, 53, 0.9)';
+        ctx.shadowBlur = 15 + Math.sin(progress * Math.PI * 8) * 15;
+        scaleFactor = 1.0 + Math.sin(progress * Math.PI * 8) * 0.03;
+    }
 
     if (progress < entryDuration) {
         const t = progress / entryDuration; // 0.0 -> 1.0
@@ -951,7 +1015,17 @@ function drawTextWithEffects(slide, progress) {
         } else if (effect === 'split-reveal') {
             alpha = 1.0;
             letterRevealCount = t;
-        } else { // classic
+        } else if (effect === 'typewriter') {
+            letterRevealCount = progress; // Typewriter typing progress
+        } else if (effect === 'blur-reveal') {
+            alpha = ease;
+            ctx.filter = `blur(${(1 - ease) * 25}px)`;
+        } else if (effect === 'bounce-in') {
+            // Elastic bounce ease
+            const bounce = Math.sin(t * Math.PI * 2.5) * Math.pow(2, -10 * t) + 1;
+            scaleFactor = bounce;
+            alpha = Math.min(1.0, t * 1.5);
+        } else {
             alpha = ease;
         }
     } else if (progress > 1 - exitDuration) {
@@ -960,7 +1034,18 @@ function drawTextWithEffects(slide, progress) {
         alpha = ease;
         if (effect === 'kinetic-slide') {
             offsetY = (ease - 1) * 80;
+        } else if (effect === 'blur-reveal') {
+            ctx.filter = `blur(${(1 - ease) * 25}px)`;
+        } else if (effect === 'bounce-in') {
+            scaleFactor = ease;
         }
+    }
+
+    // Apply scale matrix if active
+    if (scaleFactor !== 1.0) {
+        ctx.translate(midX, midY);
+        ctx.scale(scaleFactor, scaleFactor);
+        ctx.translate(-midX, -midY);
     }
 
     let arTextHeight = 0;
@@ -980,8 +1065,8 @@ function drawTextWithEffects(slide, progress) {
             ctx.translate(midX, midY + offsetY);
             arTextHeight = drawWrappedText(ctx, slide.textAr, 0, 0, maxTextWidth, lineHeight, 1.0);
             ctx.translate(-midX, -(midY + offsetY));
-        } else if (effect === 'split-reveal') {
-            arTextHeight = drawWrappedText(ctx, slide.textAr, midX, midY + offsetY, maxTextWidth, lineHeight, letterRevealCount);
+        } else if (effect === 'split-reveal' || effect === 'typewriter') {
+            arTextHeight = drawWrappedText(ctx, slide.textAr, midX, midY + offsetY, maxTextWidth, lineHeight, letterRevealCount, effect === 'typewriter');
         } else {
             arTextHeight = drawWrappedText(ctx, slide.textAr, midX, midY + offsetY, maxTextWidth, lineHeight, 1.0);
         }
@@ -996,7 +1081,7 @@ function drawTextWithEffects(slide, progress) {
         ctx.direction = 'ltr';
         ctx.globalAlpha = alpha;
 
-        if (effect === 'fade-up-glow') {
+        if (effect === 'fade-up-glow' || effect === 'neon-pulse') {
             ctx.shadowColor = 'rgba(163, 230, 53, 0.8)';
             ctx.shadowBlur = 20;
         }
@@ -1010,8 +1095,8 @@ function drawTextWithEffects(slide, progress) {
     ctx.restore();
 }
 
-// Multi-line canvas wrapping draw utility
-function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, textRevealCount = 1.0) {
+// Multi-line canvas wrapping draw utility with typewriter cursor support
+function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, textRevealCount = 1.0, showCursor = false) {
     const words = text.split(' ');
     let line = '';
     const lines = [];
@@ -1036,6 +1121,9 @@ function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, textRevealCount 
     const revealLen = Math.floor(fullText.length * textRevealCount);
     let charsDrawn = 0;
     
+    // Blinking cursor state
+    const isBlinkingOn = Math.floor(Date.now() / 400) % 2 === 0;
+    
     for (let i = 0; i < lines.length; i++) {
         const lineText = lines[i].trim();
         const remainingToReveal = revealLen - charsDrawn;
@@ -1043,7 +1131,13 @@ function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, textRevealCount 
         if (remainingToReveal <= 0) break;
         
         if (textRevealCount < 1.0) {
-            const textToDraw = lineText.substring(0, Math.min(lineText.length, remainingToReveal));
+            const isLastRevealLine = (charsDrawn + lineText.length) >= revealLen;
+            let textToDraw = lineText.substring(0, Math.min(lineText.length, remainingToReveal));
+            
+            // Draw typing cursor at active reveal character point
+            if (showCursor && isLastRevealLine && isBlinkingOn) {
+                textToDraw += '|';
+            }
             ctx.fillText(textToDraw, x, startY + (i * lineHeight));
             charsDrawn += lineText.length + 1;
         } else {
