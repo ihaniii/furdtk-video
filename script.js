@@ -874,6 +874,9 @@ function drawFrame(globalTime) {
     if (imgObj) {
         ctx.save();
         
+        let scale = 1.0;
+        let dx = 0;
+        let dy = 0;
         let rotateRad = 0;
         
         // Define pan and zoom modifiers based on preset effects
