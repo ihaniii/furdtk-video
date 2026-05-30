@@ -6,8 +6,36 @@
     <title>صانع فيديو فرضتك | FURDTK Video Studio</title>
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="auth.js"></script>
 </head>
 <body>
+
+    <!-- LOGIN SCREEN OVERLAY -->
+    <div id="login-overlay" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #09090b; z-index: 9999; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(12px);">
+        <div style="background: #18181b; border: 1px solid rgba(255,255,255,0.08); padding: 40px; border-radius: 20px; max-width: 400px; width: 90%; text-align: center; box-shadow: 0 25px 50px rgba(0,0,0,0.5);">
+            <div style="height: 60px; width: 60px; overflow: hidden; border-radius: 12px; margin: 0 auto 20px; display: flex; align-items: center; justify-content: center;">
+                <img src="images/logo.jpg" alt="FURDTK" style="height: 68px; width: 68px; object-fit: cover; transform: scale(1.15);">
+            </div>
+            <h3 style="font-size: 1.5rem; margin-bottom: 5px;">استوديو فرضتك | FURDTK STUDIO</h3>
+            <p style="color: #a1a1aa; font-size: 0.85rem; margin-bottom: 25px;">يرجى تسجيل الدخول للمتابعة</p>
+            
+            <div id="login-error" style="color: #ef4444; font-size: 0.85rem; margin-bottom: 15px; display: none;">اسم المستخدم أو كلمة المرور غير صحيحة</div>
+            
+            <div class="control-group" style="text-align: right; margin-bottom: 15px;">
+                <label class="control-label">اسم المستخدم</label>
+                <input type="text" id="login-username" class="control-input" placeholder="admin" style="text-align: left;">
+            </div>
+            
+            <div class="control-group" style="text-align: right;">
+                <label class="control-label">كلمة المرور</label>
+                <input type="password" id="login-password" class="control-input" placeholder="••••••••" style="text-align: left;">
+            </div>
+            
+            <button class="btn-primary" id="btn-login" style="width: 100%; justify-content: center; margin-top: 25px; padding: 12px;">
+                <span>تسجيل الدخول</span>
+            </button>
+        </div>
+    </div>
 
     <header>
         <div class="logo-container">
