@@ -1,3 +1,9 @@
+// Diagnostic Global Error Boundary
+window.onerror = function(message, source, lineno, colno, error) {
+    alert("حدث خطأ في التشغيل: " + message + "\nالسطر: " + lineno + "\nالملف: " + source);
+    return false;
+};
+
 // App State & Configuration
 const imagesList = [
     { id: 'brand_logo', name: 'شعار فرضتك', url: 'images/logo.jpg' },
@@ -1019,7 +1025,13 @@ function drawTextWithEffects(slide, progress) {
             letterRevealCount = progress; // Typewriter typing progress
         } else if (effect === 'blur-reveal') {
             alpha = ease;
-            ctx.filter = `blur(${(1 - ease) * 25}px)`;
+            if (ctx && 'filter' in ctx) {
+                try {
+                    ctx.filter = `blur(${(1 - ease) * 25}px)`;
+                } catch (e) {
+                    console.warn(e);
+                }
+            }
         } else if (effect === 'bounce-in') {
             // Elastic bounce ease
             const bounce = Math.sin(t * Math.PI * 2.5) * Math.pow(2, -10 * t) + 1;
@@ -1035,7 +1047,13 @@ function drawTextWithEffects(slide, progress) {
         if (effect === 'kinetic-slide') {
             offsetY = (ease - 1) * 80;
         } else if (effect === 'blur-reveal') {
-            ctx.filter = `blur(${(1 - ease) * 25}px)`;
+            if (ctx && 'filter' in ctx) {
+                try {
+                    ctx.filter = `blur(${(1 - ease) * 25}px)`;
+                } catch (e) {
+                    console.warn(e);
+                }
+            }
         } else if (effect === 'bounce-in') {
             scaleFactor = ease;
         }
