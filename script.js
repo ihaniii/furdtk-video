@@ -68,6 +68,8 @@ const progressFill = document.getElementById('progress-fill');
 const currentTimerLabel = document.getElementById('current-time');
 const totalTimerLabel = document.getElementById('total-time');
 const preloadedImagesGrid = document.getElementById('preloaded-images-grid');
+const inpVideoFormat = document.getElementById('inp-video-format');
+let currentFormat = '16-9';
 
 // Inspector Inputs
 const inpTextAr = document.getElementById('inp-text-ar');
@@ -633,6 +635,12 @@ function setupEventListeners() {
         };
     });
 
+    // Video Format Change Trigger
+    inpVideoFormat.addEventListener('change', () => {
+        playAudioEffect('click');
+        updateVideoFormat(inpVideoFormat.value);
+    });
+
     // Export Process Triggers
     btnExportMp4.addEventListener('click', () => exportVideoFile('mp4'));
     btnExportWebm.addEventListener('click', () => exportVideoFile('webm'));
@@ -640,6 +648,42 @@ function setupEventListeners() {
     btnCloseModal.addEventListener('click', () => {
         exportModal.classList.remove('active');
     });
+}
+
+// Update aspect ratio of canvas and display element
+function updateVideoFormat(format) {
+    currentFormat = format;
+    const videoFrame = document.querySelector('.video-frame');
+    
+    switch(format) {
+        case '16-9':
+            canvas.width = 1920;
+            canvas.height = 1080;
+            videoFrame.style.aspectRatio = '16/9';
+            break;
+        case '9-16':
+            canvas.width = 1080;
+            canvas.height = 1920;
+            videoFrame.style.aspectRatio = '9/16';
+            break;
+        case '1-1':
+            canvas.width = 1080;
+            canvas.height = 1080;
+            videoFrame.style.aspectRatio = '1/1';
+            break;
+        case '32-9':
+            canvas.width = 1920;
+            canvas.height = 540;
+            videoFrame.style.aspectRatio = '32/9';
+            break;
+        case '4-5':
+            canvas.width = 1080;
+            canvas.height = 1350;
+            videoFrame.style.aspectRatio = '4/5';
+            break;
+    }
+    
+    drawFrame(currentTime);
 }
 
 // Playback Logic
@@ -855,19 +899,27 @@ function drawFrame(globalTime) {
     drawTextWithEffects(targetSlide, progress);
 }
 
-// Kinetic & Premium typography drawer
+// Kinetic & Premium typography drawer with responsive multi-line wrapping
 function drawTextWithEffects(slide, progress) {
     const midX = canvas.width / 2;
-    const midY = canvas.height * 0.72; // Position in lower-middle of canvas
+    
+    // Responsive text positioning based on format
+    let midY = canvas.height * 0.72;
+    if (currentFormat === '9-16') {
+        midY = canvas.height * 0.60;
+    } else if (currentFormat === '32-9') {
+        midY = canvas.height * 0.56;
+    } else if (currentFormat === '1-1' || currentFormat === '4-5') {
+        midY = canvas.height * 0.68;
+    }
 
+    // Responsive fonts
+    const baseArFontSize = Math.min(canvas.width * 0.065, 80);
+    const baseEnFontSize = Math.min(canvas.width * 0.035, 40);
+    const maxTextWidth = canvas.width * 0.85;
+    
     ctx.save();
     
-    // Arabic text settings
-    ctx.font = '900 80px Cairo';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.direction = 'rtl';
-
     // Shadows
     ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
     ctx.shadowBlur = 25;
@@ -881,13 +933,11 @@ function drawTextWithEffects(slide, progress) {
     const exitDuration = 0.15; // last 15% is exit animation
     
     let alpha = 1.0;
-    let scale = 1.0;
     let offsetY = 0;
     let letterRevealCount = 1.0; // for split-reveal
 
     if (progress < entryDuration) {
         const t = progress / entryDuration; // 0.0 -> 1.0
-        // Easing cubic out
         const ease = 1 - Math.pow(1 - t, 3);
         
         if (effect === 'fade-up-glow') {
@@ -913,44 +963,94 @@ function drawTextWithEffects(slide, progress) {
         }
     }
 
+    let arTextHeight = 0;
+
     // DRAW ARABIC TEXT (PRIMARY)
     if (slide.textAr) {
+        ctx.font = `900 ${baseArFontSize}px Cairo`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.direction = 'rtl';
         ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = alpha;
 
-        // Apply specialized reveal rules
-        if (effect === 'split-reveal' && progress < entryDuration) {
-            const txt = slide.textAr;
-            const revealLen = Math.floor(txt.length * letterRevealCount);
-            const revealedText = txt.slice(0, revealLen);
-            ctx.fillText(revealedText, midX, midY + offsetY);
-        } else if (effect === 'kinetic-slide') {
-            // Apply slight tilt/skew kinetic motion
+        const lineHeight = baseArFontSize * 1.35;
+
+        if (effect === 'kinetic-slide') {
             ctx.translate(midX, midY + offsetY);
-            ctx.fillText(slide.textAr, 0, 0);
+            arTextHeight = drawWrappedText(ctx, slide.textAr, 0, 0, maxTextWidth, lineHeight, 1.0);
             ctx.translate(-midX, -(midY + offsetY));
+        } else if (effect === 'split-reveal') {
+            arTextHeight = drawWrappedText(ctx, slide.textAr, midX, midY + offsetY, maxTextWidth, lineHeight, letterRevealCount);
         } else {
-            ctx.globalAlpha = alpha;
-            ctx.fillText(slide.textAr, midX, midY + offsetY);
+            arTextHeight = drawWrappedText(ctx, slide.textAr, midX, midY + offsetY, maxTextWidth, lineHeight, 1.0);
         }
     }
 
     // DRAW ENGLISH SUBTEXT (SECONDARY)
     if (slide.textEn) {
-        ctx.font = '600 40px Outfit';
+        ctx.font = `600 ${baseEnFontSize}px Outfit`;
         ctx.fillStyle = '#a3e635'; // Lime green
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
         ctx.direction = 'ltr';
         ctx.globalAlpha = alpha;
 
-        // Extra glow overlay for glow effects
         if (effect === 'fade-up-glow') {
             ctx.shadowColor = 'rgba(163, 230, 53, 0.8)';
             ctx.shadowBlur = 20;
         }
 
-        ctx.fillText(slide.textEn, midX, midY + 80 + offsetY * 0.7);
+        const lineHeight = baseEnFontSize * 1.35;
+        // Position English subtitle below the rendered Arabic text height
+        const subtitleOffset = arTextHeight > 0 ? (arTextHeight / 2) + 35 : 60;
+        drawWrappedText(ctx, slide.textEn, midX, midY + subtitleOffset + offsetY * 0.7, maxTextWidth, lineHeight, 1.0);
     }
 
     ctx.restore();
+}
+
+// Multi-line canvas wrapping draw utility
+function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, textRevealCount = 1.0) {
+    const words = text.split(' ');
+    let line = '';
+    const lines = [];
+    
+    for (let n = 0; n < words.length; n++) {
+        let testLine = line + words[n] + ' ';
+        let metrics = ctx.measureText(testLine);
+        let testWidth = metrics.width;
+        if (testWidth > maxWidth && n > 0) {
+            lines.push(line);
+            line = words[n] + ' ';
+        } else {
+            line = testLine;
+        }
+    }
+    lines.push(line);
+    
+    const totalHeight = lines.length * lineHeight;
+    let startY = y - (totalHeight / 2) + (lineHeight / 2);
+    
+    const fullText = lines.join(' ');
+    const revealLen = Math.floor(fullText.length * textRevealCount);
+    let charsDrawn = 0;
+    
+    for (let i = 0; i < lines.length; i++) {
+        const lineText = lines[i].trim();
+        const remainingToReveal = revealLen - charsDrawn;
+        
+        if (remainingToReveal <= 0) break;
+        
+        if (textRevealCount < 1.0) {
+            const textToDraw = lineText.substring(0, Math.min(lineText.length, remainingToReveal));
+            ctx.fillText(textToDraw, x, startY + (i * lineHeight));
+            charsDrawn += lineText.length + 1;
+        } else {
+            ctx.fillText(lineText, x, startY + (i * lineHeight));
+        }
+    }
+    return totalHeight;
 }
 
 // MediaRecorder Video Export Loop
