@@ -4,6 +4,10 @@ window.onerror = function(message, source, lineno, colno, error) {
     return false;
 };
 
+window.onunhandledrejection = function(event) {
+    alert("حدث خطأ غير متوقع: " + event.reason);
+};
+
 // App State & Configuration
 const imagesList = [
     { id: 'brand_logo', name: 'شعار فرضتك', url: 'images/logo.jpg' },
@@ -934,7 +938,7 @@ function drawFrame(globalTime) {
     if (logoImg) {
         ctx.save();
         ctx.beginPath();
-        ctx.roundRect(80, 80, 75, 75, 16);
+        drawRoundRectPath(ctx, 80, 80, 75, 75, 16);
         ctx.clip();
         // Crop 8% off the source margins to remove the white borders in watermark
         const sx = logoImg.width * 0.08;
@@ -946,7 +950,7 @@ function drawFrame(globalTime) {
     } else {
         ctx.fillStyle = '#a3e635'; // Lime green
         ctx.beginPath();
-        ctx.roundRect(80, 80, 75, 75, 16);
+        drawRoundRectPath(ctx, 80, 80, 75, 75, 16);
         ctx.fill();
     }
 
@@ -1294,4 +1298,18 @@ async function exportVideoFile(format = 'mp4') {
             };
         }
     }, intervalMs);
+}
+
+// Backwards-compatible rounded rectangle path helper for canvas
+function drawRoundRectPath(ctx, x, y, width, height, radius) {
+    if (ctx && typeof ctx.roundRect === 'function') {
+        ctx.roundRect(x, y, width, height, radius);
+    } else if (ctx) {
+        // Safe fallback using arcTo
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + width, y, x + width, y + height, radius);
+        ctx.arcTo(x + width, y + height, x, y + height, radius);
+        ctx.arcTo(x, y + height, x, y, radius);
+        ctx.arcTo(x, y, x + width, y, radius);
+    }
 }
