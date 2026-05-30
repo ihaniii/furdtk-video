@@ -73,6 +73,41 @@
                 </select>
             </div>
 
+            <!-- VOICEOVER CONTROL PANEL -->
+            <div class="control-group" style="margin-bottom: 20px; border-bottom: 1px solid var(--border-color); padding-bottom: 15px;">
+                <label class="control-label" style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px;">
+                    <i class="fa-solid fa-microphone" style="color: var(--primary);"></i>
+                    <span>التعليق الصوتي (Voiceover)</span>
+                </label>
+                <select class="control-input control-select" id="inp-voiceover-mode">
+                    <option value="none">بدون تعليق صوتي (None)</option>
+                    <option value="whole">مقطع صوتي كامل للفيديو (Whole Video)</option>
+                    <option value="slide">تسجيل منفصل لكل مشهد (Per Slide)</option>
+                </select>
+                
+                <!-- Whole video recording UI -->
+                <div id="whole-recording-container" style="display: none; margin-top: 15px; background: rgba(255,255,255,0.03); border: 1px dashed var(--border-color); border-radius: 8px; padding: 12px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+                        <span style="font-size: 0.85rem; color: var(--text-muted);">تسجيل للفيديو كاملاً:</span>
+                        <span id="whole-rec-status" style="font-size: 0.85rem; color: #ef4444; display: none; align-items: center; gap: 5px;">
+                            <span class="rec-pulse"></span> جاري التسجيل...
+                        </span>
+                    </div>
+                    <div style="display: flex; gap: 8px; align-items: center;">
+                        <button class="btn-outline" id="btn-whole-rec" style="flex: 1; padding: 8px; font-size: 0.85rem;">
+                            <i class="fa-solid fa-circle" id="icon-whole-rec" style="color: #ef4444; font-size: 0.75rem; margin-left: 5px;"></i>
+                            <span id="txt-whole-rec">ابدأ التسجيل</span>
+                        </button>
+                        <button class="icon-btn" id="btn-whole-play" style="display: none; height: 35px; width: 35px;" title="تشغيل التسجيل">
+                            <i class="fa-solid fa-play"></i>
+                        </button>
+                        <button class="icon-btn danger" id="btn-whole-del" style="display: none; height: 35px; width: 35px;" title="حذف التسجيل">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
             <div class="section-title">
                 <i class="fa-solid fa-film"></i>
                 <span>مشاهد الفيديو (التايم لاين)</span>
@@ -204,6 +239,28 @@
                         <i class="fa-solid fa-music"></i>
                         <span>تحميل ملف صوتي (MP3/WAV)</span>
                     </button>
+                </div>
+
+                <!-- Slide specific recording UI -->
+                <div id="slide-recording-container" style="display: none; margin-top: 15px; background: rgba(255,255,255,0.03); border: 1px dashed var(--border-color); border-radius: 8px; padding: 12px;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+                        <span style="font-size: 0.85rem; color: var(--text-muted);">تسجيل تعليق صوتي لهذا المشهد:</span>
+                        <span id="slide-rec-status" style="font-size: 0.85rem; color: #ef4444; display: none; align-items: center; gap: 5px;">
+                            <span class="rec-pulse"></span> جاري التسجيل...
+                        </span>
+                    </div>
+                    <div style="display: flex; gap: 8px; align-items: center;">
+                        <button class="btn-outline" id="btn-slide-rec" style="flex: 1; padding: 8px; font-size: 0.85rem;">
+                            <i class="fa-solid fa-circle" id="icon-slide-rec" style="color: #ef4444; font-size: 0.75rem; margin-left: 5px;"></i>
+                            <span id="txt-slide-rec">ابدأ التسجيل</span>
+                        </button>
+                        <button class="icon-btn" id="btn-slide-play" style="display: none; height: 35px; width: 35px;" title="تشغيل التسجيل">
+                            <i class="fa-solid fa-play"></i>
+                        </button>
+                        <button class="icon-btn danger" id="btn-slide-del" style="display: none; height: 35px; width: 35px;" title="حذف التسجيل">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </div>
                 </div>
             </div>
         </aside>

@@ -108,6 +108,38 @@ let audioDestination = null; // Stream node for recorder
 let customAudio = null;
 let customAudioSource = null;
 
+// Voiceover state variables
+let voiceoverMode = 'none'; // 'none', 'whole', 'slide'
+let voiceMediaRecorder = null;
+let voiceChunks = [];
+let isVoiceRecording = false;
+let recordingType = null; // 'whole' or 'slide'
+let isExporting = false;
+
+let globalVoiceoverBlob = null;
+let globalVoiceoverUrl = null;
+let globalVoiceoverAudio = null;
+let globalVoiceoverSource = null;
+
+// Reusable audio element connector to mix into Web Audio context and capture stream
+function connectVoiceoverAudio(audioEl) {
+    if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        audioDestination = audioCtx.createMediaStreamDestination();
+    }
+    try {
+        const source = audioCtx.createMediaElementSource(audioEl);
+        source.connect(audioCtx.destination);
+        if (audioDestination) {
+            source.connect(audioDestination);
+        }
+        return source;
+    } catch (e) {
+        console.warn("Audio element already connected or Web Audio error", e);
+        return null;
+    }
+}
+
 // Image Preloader cache
 const imageCache = {};
 
@@ -119,6 +151,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     selectSlide(0);
     updateTotalTimeLabel();
     setupEventListeners();
+    initVoiceoverControls();
     
     // Draw initial frame
     drawFrame(0);
@@ -282,6 +315,9 @@ function selectSlide(index) {
     currentTime = timeSum;
     updateProgressBar();
     drawFrame(currentTime);
+    if (typeof updateSlideRecUI === 'function') {
+        updateSlideRecUI();
+    }
 }
 
 // Add new empty slide
@@ -311,6 +347,11 @@ window.deleteSlide = function(index, event) {
     if (slides.length <= 1) {
         alert('يجب أن يحتوي الفيديو على مشهد واحد على الأقل.');
         return;
+    }
+    if (slides[index] && slides[index].voiceoverAudio) {
+        try {
+            slides[index].voiceoverAudio.pause();
+        } catch (e) {}
     }
     slides.splice(index, 1);
     
@@ -559,6 +600,7 @@ function setupEventListeners() {
         lastSlideIndex = -1;
         currentTime = 0;
         if (customAudio) customAudio.currentTime = 0;
+        syncAudioPlayback();
         selectSlide(0);
         updateProgressBar();
         drawFrame(0);
@@ -570,6 +612,7 @@ function setupEventListeners() {
         const total = getTotalDuration();
         currentTime = clickRatio * total;
         if (customAudio) customAudio.currentTime = currentTime;
+        syncAudioPlayback();
         updateProgressBar();
         drawFrame(currentTime);
     });
@@ -751,6 +794,8 @@ function playVideo() {
         startSynth();
     }
     
+    syncAudioPlayback();
+    
     animationFrameId = requestAnimationFrame(videoLoop);
 }
 
@@ -764,6 +809,8 @@ function pauseVideo() {
     } else {
         stopSynth();
     }
+    
+    syncAudioPlayback();
     
     cancelAnimationFrame(animationFrameId);
 }
@@ -814,6 +861,8 @@ function videoLoop(now) {
         inpTextEffect.value = slide.textEffect;
         inpImageEffect.value = slide.imageEffect;
     }
+
+    syncAudioPlayback();
 
     animationFrameId = requestAnimationFrame(videoLoop);
 }
@@ -1239,7 +1288,11 @@ async function exportVideoFile(format = 'mp4') {
         }
     };
 
-    // Play background audio source
+    isExporting = true;
+    currentTime = 0;
+    syncAudioPlayback();
+
+    // Play background audio source (fallback if not handled by syncAudioPlayback)
     if (customAudio) {
         customAudio.currentTime = 0;
         customAudio.play();
@@ -1256,9 +1309,11 @@ async function exportVideoFile(format = 'mp4') {
     // Fast synchronous rendering block representing record steps
     const timer = setInterval(() => {
         exportTime += intervalMs / 1000;
+        currentTime = exportTime;
         
         // Render current export frames
         drawFrame(exportTime);
+        syncAudioPlayback();
 
         // Update progress bar UI
         const percentage = Math.min(100, Math.floor((exportTime / totalDuration) * 100));
@@ -1273,6 +1328,10 @@ async function exportVideoFile(format = 'mp4') {
         if (exportTime >= totalDuration) {
             clearInterval(timer);
             mediaRecorder.stop();
+            
+            isExporting = false;
+            currentTime = 0;
+            syncAudioPlayback();
             
             if (customAudio) {
                 customAudio.pause();
@@ -1316,3 +1375,298 @@ function drawRoundRectPath(ctx, x, y, width, height, radius) {
         ctx.arcTo(x, y, x + width, y, radius);
     }
 }
+
+// --- Voiceover & Microphone Recording Feature Logic ---
+
+function initVoiceoverControls() {
+    const inpVoiceoverMode = document.getElementById('inp-voiceover-mode');
+    const wholeRecContainer = document.getElementById('whole-recording-container');
+    const slideRecContainer = document.getElementById('slide-recording-container');
+
+    const btnWholeRec = document.getElementById('btn-whole-rec');
+    const btnWholePlay = document.getElementById('btn-whole-play');
+    const btnWholeDel = document.getElementById('btn-whole-del');
+
+    const btnSlideRec = document.getElementById('btn-slide-rec');
+    const btnSlidePlay = document.getElementById('btn-slide-play');
+    const btnSlideDel = document.getElementById('btn-slide-del');
+
+    // Handle voiceover mode toggle
+    inpVoiceoverMode.addEventListener('change', () => {
+        voiceoverMode = inpVoiceoverMode.value;
+        playAudioEffect('click');
+        
+        // Show/hide containers
+        wholeRecContainer.style.display = voiceoverMode === 'whole' ? 'block' : 'none';
+        slideRecContainer.style.display = voiceoverMode === 'slide' ? 'block' : 'none';
+        
+        updateWholeRecUI();
+        updateSlideRecUI();
+        syncAudioPlayback();
+    });
+
+    // --- Whole Video Voiceover Actions ---
+    btnWholeRec.addEventListener('click', async () => {
+        if (isVoiceRecording) {
+            stopVoiceRecording();
+        } else {
+            await startVoiceRecording('whole');
+        }
+    });
+
+    btnWholePlay.addEventListener('click', () => {
+        if (globalVoiceoverAudio) {
+            playAudioEffect('click');
+            if (globalVoiceoverAudio.paused) {
+                globalVoiceoverAudio.play();
+                btnWholePlay.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                globalVoiceoverAudio.onended = () => {
+                    btnWholePlay.innerHTML = '<i class="fa-solid fa-play"></i>';
+                };
+            } else {
+                globalVoiceoverAudio.pause();
+                btnWholePlay.innerHTML = '<i class="fa-solid fa-play"></i>';
+            }
+        }
+    });
+
+    btnWholeDel.addEventListener('click', () => {
+        playAudioEffect('click');
+        if (confirm("هل تريد حذف هذا التعليق الصوتي؟")) {
+            if (globalVoiceoverAudio) {
+                globalVoiceoverAudio.pause();
+                globalVoiceoverAudio = null;
+            }
+            globalVoiceoverBlob = null;
+            globalVoiceoverUrl = null;
+            globalVoiceoverSource = null;
+            updateWholeRecUI();
+        }
+    });
+
+    // --- Slide Voiceover Actions ---
+    btnSlideRec.addEventListener('click', async () => {
+        if (isVoiceRecording) {
+            stopVoiceRecording();
+        } else {
+            await startVoiceRecording('slide');
+        }
+    });
+
+    btnSlidePlay.addEventListener('click', () => {
+        const slide = slides[activeSlideIndex];
+        if (slide && slide.voiceoverAudio) {
+            playAudioEffect('click');
+            if (slide.voiceoverAudio.paused) {
+                slide.voiceoverAudio.play();
+                btnSlidePlay.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                slide.voiceoverAudio.onended = () => {
+                    btnSlidePlay.innerHTML = '<i class="fa-solid fa-play"></i>';
+                };
+            } else {
+                slide.voiceoverAudio.pause();
+                btnSlidePlay.innerHTML = '<i class="fa-solid fa-play"></i>';
+            }
+        }
+    });
+
+    btnSlideDel.addEventListener('click', () => {
+        playAudioEffect('click');
+        const slide = slides[activeSlideIndex];
+        if (slide && confirm("هل تريد حذف التعليق الصوتي لهذا المشهد؟")) {
+            if (slide.voiceoverAudio) {
+                slide.voiceoverAudio.pause();
+                slide.voiceoverAudio = null;
+            }
+            slide.voiceoverBlob = null;
+            slide.voiceoverUrl = null;
+            slide.voiceoverAudioSource = null;
+            updateSlideRecUI();
+            renderTimeline();
+        }
+    });
+}
+
+function updateWholeRecUI() {
+    const btnWholePlay = document.getElementById('btn-whole-play');
+    const btnWholeDel = document.getElementById('btn-whole-del');
+    
+    if (globalVoiceoverUrl) {
+        btnWholePlay.style.display = 'inline-flex';
+        btnWholeDel.style.display = 'inline-flex';
+        btnWholePlay.innerHTML = '<i class="fa-solid fa-play"></i>';
+    } else {
+        btnWholePlay.style.display = 'none';
+        btnWholeDel.style.display = 'none';
+    }
+}
+
+function updateSlideRecUI() {
+    const btnSlidePlay = document.getElementById('btn-slide-play');
+    const btnSlideDel = document.getElementById('btn-slide-del');
+    
+    const slide = slides[activeSlideIndex];
+    if (slide && slide.voiceoverUrl) {
+        btnSlidePlay.style.display = 'inline-flex';
+        btnSlideDel.style.display = 'inline-flex';
+        btnSlidePlay.innerHTML = '<i class="fa-solid fa-play"></i>';
+    } else {
+        btnSlidePlay.style.display = 'none';
+        btnSlideDel.style.display = 'none';
+    }
+}
+
+async function startVoiceRecording(type) {
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        voiceChunks = [];
+        recordingType = type;
+        
+        // Stop playback during recording to prevent echo
+        pauseVideo();
+        
+        voiceMediaRecorder = new MediaRecorder(stream);
+        voiceMediaRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) {
+                voiceChunks.push(e.data);
+            }
+        };
+        
+        voiceMediaRecorder.onstop = () => {
+            const blob = new Blob(voiceChunks, { type: 'audio/webm' });
+            const url = URL.createObjectURL(blob);
+            const audio = new Audio(url);
+            
+            if (recordingType === 'whole') {
+                globalVoiceoverBlob = blob;
+                globalVoiceoverUrl = url;
+                globalVoiceoverAudio = audio;
+                globalVoiceoverAudio.addEventListener('canplaythrough', () => {
+                    if (!globalVoiceoverSource) {
+                        globalVoiceoverSource = connectVoiceoverAudio(globalVoiceoverAudio);
+                    }
+                });
+                updateWholeRecUI();
+            } else if (recordingType === 'slide') {
+                const slide = slides[activeSlideIndex];
+                if (slide) {
+                    slide.voiceoverBlob = blob;
+                    slide.voiceoverUrl = url;
+                    slide.voiceoverAudio = audio;
+                    slide.voiceoverAudio.addEventListener('canplaythrough', () => {
+                        if (!slide.voiceoverAudioSource) {
+                            slide.voiceoverAudioSource = connectVoiceoverAudio(slide.voiceoverAudio);
+                        }
+                    });
+                }
+                updateSlideRecUI();
+                renderTimeline();
+            }
+            
+            stream.getTracks().forEach(track => track.stop());
+        };
+        
+        isVoiceRecording = true;
+        voiceMediaRecorder.start();
+        
+        // Update UI status to recording
+        if (type === 'whole') {
+            document.getElementById('txt-whole-rec').textContent = 'إيقاف التسجيل';
+            document.getElementById('whole-rec-status').style.display = 'inline-flex';
+            document.getElementById('icon-whole-rec').className = 'fa-solid fa-square';
+        } else {
+            document.getElementById('txt-slide-rec').textContent = 'إيقاف التسجيل';
+            document.getElementById('slide-rec-status').style.display = 'inline-flex';
+            document.getElementById('icon-slide-rec').className = 'fa-solid fa-square';
+        }
+    } catch (err) {
+        alert('تعذر الوصول إلى الميكروفون: ' + err.message);
+    }
+}
+
+function stopVoiceRecording() {
+    if (voiceMediaRecorder && isVoiceRecording) {
+        voiceMediaRecorder.stop();
+        isVoiceRecording = false;
+        
+        // Reset UI text and status
+        document.getElementById('txt-whole-rec').textContent = 'ابدأ التسجيل';
+        document.getElementById('whole-rec-status').style.display = 'none';
+        document.getElementById('icon-whole-rec').className = 'fa-solid fa-circle';
+        
+        document.getElementById('txt-slide-rec').textContent = 'ابدأ التسجيل';
+        document.getElementById('slide-rec-status').style.display = 'none';
+        document.getElementById('icon-slide-rec').className = 'fa-solid fa-circle';
+    }
+}
+
+function syncAudioPlayback() {
+    // 1. Custom Background Music (if active and not muted)
+    if (customAudio) {
+        const shouldPlayMusic = (isPlaying || isExporting) && !isMuted;
+        if (shouldPlayMusic) {
+            if (customAudio.paused) {
+                customAudio.play().catch(e => console.warn("customAudio play blocked", e));
+            }
+            if (Math.abs(customAudio.currentTime - currentTime) > 0.2) {
+                customAudio.currentTime = currentTime % customAudio.duration;
+            }
+        } else {
+            if (!customAudio.paused) customAudio.pause();
+        }
+    }
+
+    // 2. Global continuous voiceover (if mode is 'whole' and exists)
+    if (voiceoverMode === 'whole' && globalVoiceoverAudio) {
+        const shouldPlayGlobal = (isPlaying || isExporting);
+        const duration = globalVoiceoverAudio.duration;
+        if (shouldPlayGlobal && currentTime < (duration || 999)) {
+            if (globalVoiceoverAudio.paused) {
+                globalVoiceoverAudio.play().catch(e => console.warn("globalVoiceoverAudio play blocked", e));
+            }
+            if (duration && Math.abs(globalVoiceoverAudio.currentTime - currentTime) > 0.2) {
+                globalVoiceoverAudio.currentTime = currentTime;
+            }
+        } else {
+            if (!globalVoiceoverAudio.paused) globalVoiceoverAudio.pause();
+        }
+    } else if (globalVoiceoverAudio) {
+        if (!globalVoiceoverAudio.paused) globalVoiceoverAudio.pause();
+    }
+
+    // 3. Slide-specific voiceover (if mode is 'slide')
+    slides.forEach((slide, index) => {
+        let slideStart = 0;
+        for (let i = 0; i < index; i++) {
+            slideStart += slides[i].duration;
+        }
+        const slideEnd = slideStart + slide.duration;
+        const localTime = currentTime - slideStart;
+
+        if (voiceoverMode === 'slide' && slide.voiceoverAudio) {
+            const isSlideActive = (isPlaying || isExporting) && (currentTime >= slideStart && currentTime < slideEnd);
+            const audioDur = slide.voiceoverAudio.duration;
+            
+            if (isSlideActive && localTime < (audioDur || slide.duration)) {
+                if (slide.voiceoverAudio.paused) {
+                    slide.voiceoverAudio.play().catch(e => console.warn("slide audio play blocked", e));
+                }
+                if (audioDur && Math.abs(slide.voiceoverAudio.currentTime - localTime) > 0.2) {
+                    slide.voiceoverAudio.currentTime = localTime;
+                }
+            } else {
+                if (!slide.voiceoverAudio.paused) {
+                    slide.voiceoverAudio.pause();
+                }
+                if (localTime < 0 || localTime > slide.duration) {
+                    slide.voiceoverAudio.currentTime = 0;
+                }
+            }
+        } else if (slide.voiceoverAudio) {
+            if (!slide.voiceoverAudio.paused) {
+                slide.voiceoverAudio.pause();
+            }
+        }
+    });
+}
+

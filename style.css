@@ -545,3 +545,29 @@ textarea.control-input {
     gap: 12px;
     margin-top: 15px;
 }
+
+/* Voiceover Recording Pulse Animation */
+.rec-pulse {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    background-color: #ef4444;
+    border-radius: 50%;
+    animation: recPulseKeyframe 1.2s infinite ease-in-out;
+}
+
+@keyframes recPulseKeyframe {
+    0% {
+        transform: scale(0.8);
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+    }
+    70% {
+        transform: scale(1.2);
+        box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
+    }
+    100% {
+        transform: scale(0.8);
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+    }
+}
+
