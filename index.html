@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>صانع فيديو فرضتك | FURDTK Video Studio</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+
+    <header>
+        <div class="logo-container">
+            <div style="height: 40px; width: 40px; overflow: hidden; border-radius: 8px; border: 1.5px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center;">
+                <img src="images/logo.jpg" alt="FURDTK" style="height: 46px; width: 46px; object-fit: cover; transform: scale(1.15);">
+            </div>
+            <div class="logo-text" style="font-weight: 800; font-size: 1.3rem; margin-right: 12px; direction: rtl;">استوديو فرضتك | FURDTK STUDIO</div>
+        </div>
+        <div class="header-actions" style="display: flex; gap: 10px;">
+            <button class="btn-primary" id="btn-export-mp4">
+                <i class="fa-solid fa-cloud-arrow-down"></i>
+                <span>تصدير MP4</span>
+            </button>
+            <button class="btn-outline" id="btn-export-webm" style="border-color: var(--primary); color: var(--primary);">
+                <i class="fa-solid fa-cloud-arrow-down"></i>
+                <span>تصدير WebM</span>
+            </button>
+        </div>
+    </header>
+
+    <div class="main-container">
+        <!-- LEFT SIDEBAR: TIMELINE -->
+        <aside class="sidebar sidebar-left">
+            <div class="section-title">
+                <i class="fa-solid fa-film"></i>
+                <span>مشاهد الفيديو (التايم لاين)</span>
+            </div>
+            
+            <div class="timeline-list" id="timeline-container">
+                <!-- Dynamic Slides go here -->
+            </div>
+
+            <button class="btn-outline" id="btn-add-slide" style="width: 100%; margin-top: 15px;">
+                <i class="fa-solid fa-plus"></i>
+                <span>إضافة مشهد جديد</span>
+            </button>
+        </aside>
+
+        <!-- CENTER VIEWPORT: CANVAS PLAYER -->
+        <main class="player-container">
+            <div class="video-frame">
+                <!-- 16:9 Render Canvas -->
+                <canvas id="video-canvas" width="1920" height="1080"></canvas>
+            </div>
+
+            <div class="player-controls">
+                <div class="play-buttons">
+                    <button class="icon-btn" id="btn-play-pause" style="font-size: 1.5rem; color: var(--primary);">
+                        <i class="fa-solid fa-play"></i>
+                    </button>
+                    <button class="icon-btn" id="btn-stop" style="font-size: 1.2rem;">
+                        <i class="fa-solid fa-backward-step"></i>
+                    </button>
+                </div>
+
+                <div class="progress-bar-container">
+                    <span class="time-label" id="current-time">0:00</span>
+                    <div class="progress-track" id="progress-track">
+                        <div class="progress-fill" id="progress-fill"></div>
+                    </div>
+                    <span class="time-label" id="total-time">0:00</span>
+                </div>
+
+                <div class="audio-card">
+                    <button class="icon-btn" id="btn-audio-mute">
+                        <i class="fa-solid fa-volume-high"></i>
+                    </button>
+                    <div class="audio-info">
+                        <div class="audio-title">Organic Grooves</div>
+                        <div class="audio-author">Web Audio Synth Loop</div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- RIGHT SIDEBAR: INSPECTOR -->
+        <aside class="sidebar sidebar-right">
+            <div class="section-title">
+                <i class="fa-solid fa-sliders"></i>
+                <span>تعديل المشهد الحالي</span>
+            </div>
+
+            <div id="inspector-empty" style="text-align: center; color: var(--text-muted); padding: 40px 0; display: none;">
+                <i class="fa-solid fa-mouse-pointer" style="font-size: 2rem; margin-bottom: 15px; opacity: 0.5;"></i>
+                <p>اختر مشهداً من اليسار للبدء في تعديله</p>
+            </div>
+
+            <div id="inspector-content">
+                <div class="control-group">
+                    <label class="control-label">النص العربي الرئيسي</label>
+                    <textarea class="control-input" id="inp-text-ar" placeholder="مثال: أفضل الخضروات الطازجة"></textarea>
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">Sub-text / English Text</label>
+                    <textarea class="control-input" id="inp-text-en" placeholder="Example: Fresh vegetables daily"></textarea>
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">مدة عرض المشهد (ثواني)</label>
+                    <input type="number" class="control-input" id="inp-duration" min="2" max="15" value="4">
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">تأثير حركة النص (Text Animation)</label>
+                    <select class="control-input control-select" id="inp-text-effect">
+                        <option value="kinetic-slide">Kinetic Slide (تنزلق الكلمات)</option>
+                        <option value="fade-up-glow">Fade Up & Glow (توهج وظهور)</option>
+                        <option value="split-reveal">Character Pop (بروز الحروف)</option>
+                        <option value="classic-elegant">Classic Fade (كلاسيكي ناعم)</option>
+                    </select>
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">حركة الصورة الخلفية</label>
+                    <select class="control-input control-select" id="inp-image-effect">
+                        <option value="zoom-in">Zoom In (تقريب بطيء)</option>
+                        <option value="pan-right">Pan Right (سحب لليمين)</option>
+                        <option value="pan-left">Pan Left (سحب لليسار)</option>
+                        <option value="static">Static (ثابت)</option>
+                    </select>
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">اختر الصورة الخلفية</label>
+                    <div class="image-grid" id="preloaded-images-grid">
+                        <!-- Options filled by script -->
+                    </div>
+                </div>
+
+                <div class="control-group" style="margin-top: 15px;">
+                    <label class="control-label">تحميل صورة مخصصة</label>
+                    <input type="file" id="inp-custom-file" accept="image/*" style="display: none;">
+                    <button class="btn-outline" style="width: 100%;" onclick="document.getElementById('inp-custom-file').click()">
+                        <i class="fa-solid fa-upload"></i>
+                        <span>رفع صورة من جهازك</span>
+                    </button>
+                </div>
+
+                <div class="control-group" style="margin-top: 15px;">
+                    <label class="control-label">تحميل صوت خلفية مخصص</label>
+                    <input type="file" id="inp-custom-audio" accept="audio/*" style="display: none;">
+                    <button class="btn-outline" style="width: 100%;" onclick="document.getElementById('inp-custom-audio').click()">
+                        <i class="fa-solid fa-music"></i>
+                        <span>تحميل ملف صوتي (MP3/WAV)</span>
+                    </button>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- EXPORT MODAL -->
+    <div class="modal" id="export-modal">
+        <div class="modal-content">
+            <h3 style="margin-bottom: 10px; font-size: 1.4rem;">جاري تصدير الفيديو...</h3>
+            <p style="color: var(--text-muted); margin-bottom: 25px; font-size: 0.9rem;">يرجى عدم إغلاق هذه الصفحة. نقوم بتجميع المؤثرات والصوت لتوليد ملف فيديو عالي الدقة.</p>
+            
+            <div class="progress-ring">
+                <svg width="120" height="120">
+                    <circle stroke="rgba(255,255,255,0.05)" stroke-width="8" fill="transparent" r="50" cx="60" cy="60"/>
+                    <circle class="progress-ring-circle" id="progress-circle" stroke-width="8" fill="transparent" r="50" cx="60" cy="60" stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
+                </svg>
+                <div class="progress-text" id="export-percentage">0%</div>
+            </div>
+
+            <div class="action-row" id="export-success-actions" style="display: none;">
+                <button class="btn-primary" id="btn-download-video">
+                    <i class="fa-solid fa-download"></i>
+                    <span>تحميل الفيديو</span>
+                </button>
+                <button class="btn-outline" id="btn-close-modal">
+                    <span>إغلاق</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

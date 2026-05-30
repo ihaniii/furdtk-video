@@ -1,0 +1,1085 @@
+// App State & Configuration
+const imagesList = [
+    { id: 'brand_logo', name: 'شعار فرضتك', url: 'images/logo.jpg' },
+    { id: 'baskets', name: 'سلة المنتجات العضوية', url: 'images/baskets.png' },
+    { id: 'strawberries', name: 'الفراولة الطازجة', url: 'images/strawberries.png' },
+    { id: 'vegetables', name: 'خضار المزرعة اليومي', url: 'images/vegetables.png' }
+];
+
+let slides = [
+    {
+        id: 1,
+        textAr: 'فرضتك | FURDTK',
+        textEn: 'Quality is Always Fresh',
+        duration: 4,
+        textEffect: 'fade-up-glow',
+        imageEffect: 'zoom-in',
+        imageId: 'brand_logo',
+        customImage: null
+    },
+    {
+        id: 2,
+        textAr: 'فواكه موسمية طازجة ومنعشة',
+        textEn: 'Fresh & Juicy Seasonal Fruits',
+        duration: 4.5,
+        textEffect: 'kinetic-slide',
+        imageEffect: 'pan-right',
+        imageId: 'strawberries',
+        customImage: null
+    },
+    {
+        id: 3,
+        textAr: 'خضروات قطف اليوم من المزرعة',
+        textEn: 'Daily Harvest Organic Vegetables',
+        duration: 4.5,
+        textEffect: 'split-reveal',
+        imageEffect: 'pan-left',
+        imageId: 'vegetables',
+        customImage: null
+    },
+    {
+        id: 4,
+        textAr: 'حمل تطبيق فرضتك الآن',
+        textEn: 'Download FURDTK App Now',
+        duration: 4,
+        textEffect: 'classic-elegant',
+        imageEffect: 'zoom-in',
+        imageId: 'brand_logo',
+        customImage: null
+    }
+];
+
+let activeSlideIndex = 0;
+let isPlaying = false;
+let currentTime = 0; // Current playback time in seconds
+let lastFrameTime = 0;
+let animationFrameId = null;
+let lastSlideIndex = -1;
+
+// DOM Elements
+const canvas = document.getElementById('video-canvas');
+const ctx = canvas.getContext('2d');
+const timelineContainer = document.getElementById('timeline-container');
+const btnAddSlide = document.getElementById('btn-add-slide');
+const btnPlayPause = document.getElementById('btn-play-pause');
+const btnStop = document.getElementById('btn-stop');
+const progressTrack = document.getElementById('progress-track');
+const progressFill = document.getElementById('progress-fill');
+const currentTimerLabel = document.getElementById('current-time');
+const totalTimerLabel = document.getElementById('total-time');
+const preloadedImagesGrid = document.getElementById('preloaded-images-grid');
+
+// Inspector Inputs
+const inpTextAr = document.getElementById('inp-text-ar');
+const inpTextEn = document.getElementById('inp-text-en');
+const inpDuration = document.getElementById('inp-duration');
+const inpTextEffect = document.getElementById('inp-text-effect');
+const inpImageEffect = document.getElementById('inp-image-effect');
+const inpCustomFile = document.getElementById('inp-custom-file');
+
+// Export Elements
+const btnExportMp4 = document.getElementById('btn-export-mp4');
+const btnExportWebm = document.getElementById('btn-export-webm');
+const exportModal = document.getElementById('export-modal');
+const exportPercentage = document.getElementById('export-percentage');
+const progressCircle = document.getElementById('progress-circle');
+const exportSuccessActions = document.getElementById('export-success-actions');
+const btnDownloadVideo = document.getElementById('btn-download-video');
+const btnCloseModal = document.getElementById('btn-close-modal');
+
+// Audio Context & Synthesizer
+let audioCtx = null;
+let synthInterval = null;
+let isMuted = false;
+const btnAudioMute = document.getElementById('btn-audio-mute');
+let audioDestination = null; // Stream node for recorder
+let customAudio = null;
+let customAudioSource = null;
+
+// Image Preloader cache
+const imageCache = {};
+
+// Initialize application
+window.addEventListener('DOMContentLoaded', async () => {
+    initPreloadedImages();
+    await preloadImages();
+    renderTimeline();
+    selectSlide(0);
+    updateTotalTimeLabel();
+    setupEventListeners();
+    
+    // Draw initial frame
+    drawFrame(0);
+});
+
+// Init visual list of preloaded images
+function initPreloadedImages() {
+    preloadedImagesGrid.innerHTML = '';
+    imagesList.forEach(img => {
+        const div = document.createElement('div');
+        div.className = 'image-option';
+        div.dataset.id = img.id;
+        div.innerHTML = `<img src="${img.url}" alt="${img.name}" title="${img.name}">`;
+        div.onclick = () => selectPreloadedImage(img.id);
+        preloadedImagesGrid.appendChild(div);
+    });
+}
+
+// Preload images into memory
+function preloadImages() {
+    const promises = [];
+    
+    // Preload slide images
+    imagesList.forEach(img => {
+        promises.push(new Promise((resolve) => {
+            const domImage = new Image();
+            domImage.src = img.url;
+            domImage.onload = () => {
+                imageCache[img.id] = domImage;
+                resolve();
+            };
+            domImage.onerror = () => resolve();
+        }));
+    });
+    
+    // Preload shared brand logo
+    promises.push(new Promise((resolve) => {
+        const logoImg = new Image();
+        logoImg.src = 'images/logo.jpg';
+        logoImg.onload = () => {
+            imageCache['brand_logo'] = logoImg;
+            resolve();
+        };
+        logoImg.onerror = () => resolve();
+    }));
+
+    return Promise.all(promises);
+}
+
+// Render the Timeline Slide Cards
+function renderTimeline() {
+    timelineContainer.innerHTML = '';
+    slides.forEach((slide, index) => {
+        const activeClass = index === activeSlideIndex ? 'active' : '';
+        const card = document.createElement('div');
+        card.className = `slide-card ${activeClass}`;
+        card.dataset.index = index;
+
+        // Image source preview
+        let imgSrc = '';
+        if (slide.customImage) {
+            imgSrc = slide.customImage;
+        } else {
+            const matchedImg = imagesList.find(i => i.id === slide.imageId);
+            imgSrc = matchedImg ? matchedImg.url : 'images/baskets.png';
+        }
+
+        card.innerHTML = `
+            <div class="slide-card-header">
+                <span class="slide-badge">المشهد ${index + 1} (${slide.duration}ث)</span>
+                <div class="slide-controls-btn">
+                    <button class="icon-btn danger" onclick="deleteSlide(${index}, event)">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                </div>
+            </div>
+            <img class="slide-card-thumb" src="${imgSrc}">
+            <div class="slide-card-text">${slide.textAr || '(بدون نص)'}</div>
+        `;
+
+        card.onclick = () => selectSlide(index);
+        timelineContainer.appendChild(card);
+    });
+}
+
+// Select a slide to inspect & update editor view
+function selectSlide(index) {
+    if (index < 0 || index >= slides.length) return;
+    activeSlideIndex = index;
+    
+    // Play UI sound effect
+    playAudioEffect('click');
+    
+    // UI Update
+    document.querySelectorAll('.slide-card').forEach((c, idx) => {
+        if (idx === index) c.classList.add('active');
+        else c.classList.remove('active');
+    });
+
+    const slide = slides[index];
+    inpTextAr.value = slide.textAr;
+    inpTextEn.value = slide.textEn;
+    inpDuration.value = slide.duration;
+    inpTextEffect.value = slide.textEffect;
+    inpImageEffect.value = slide.imageEffect;
+
+    // Set selected image visual class
+    document.querySelectorAll('.image-option').forEach(opt => {
+        if (opt.dataset.id === slide.imageId && !slide.customImage) {
+            opt.classList.add('selected');
+        } else {
+            opt.classList.remove('selected');
+        }
+    });
+
+    // Jump timeline to the start of this slide
+    let timeSum = 0;
+    for (let i = 0; i < index; i++) {
+        timeSum += slides[i].duration;
+    }
+    currentTime = timeSum;
+    updateProgressBar();
+    drawFrame(currentTime);
+}
+
+// Add new empty slide
+function addSlide() {
+    playAudioEffect('click');
+    const newId = slides.length ? Math.max(...slides.map(s => s.id)) + 1 : 1;
+    const newSlide = {
+        id: newId,
+        textAr: 'عنوان المشهد الجديد',
+        textEn: 'New Slide Title',
+        duration: 4,
+        textEffect: 'kinetic-slide',
+        imageEffect: 'zoom-in',
+        imageId: 'baskets',
+        customImage: null
+    };
+    slides.push(newSlide);
+    renderTimeline();
+    updateTotalTimeLabel();
+    selectSlide(slides.length - 1);
+}
+
+// Delete slide
+window.deleteSlide = function(index, event) {
+    event.stopPropagation();
+    playAudioEffect('click');
+    if (slides.length <= 1) {
+        alert('يجب أن يحتوي الفيديو على مشهد واحد على الأقل.');
+        return;
+    }
+    slides.splice(index, 1);
+    
+    if (activeSlideIndex >= slides.length) {
+        activeSlideIndex = slides.length - 1;
+    }
+    renderTimeline();
+    updateTotalTimeLabel();
+    selectSlide(activeSlideIndex);
+};
+
+// Select Background Image
+function selectPreloadedImage(id) {
+    const slide = slides[activeSlideIndex];
+    slide.imageId = id;
+    slide.customImage = null;
+    
+    // Update thumbnail in timeline
+    renderTimeline();
+    
+    // UI selection update
+    document.querySelectorAll('.image-option').forEach(opt => {
+        if (opt.dataset.id === id) opt.classList.add('selected');
+        else opt.classList.remove('selected');
+    });
+
+    drawFrame(currentTime);
+}
+
+// Update Total Video Time Label
+function getTotalDuration() {
+    return slides.reduce((acc, slide) => acc + slide.duration, 0);
+}
+
+function updateTotalTimeLabel() {
+    const total = getTotalDuration();
+    totalTimerLabel.textContent = formatTime(total);
+}
+
+// Helper formatting seconds into mm:ss
+function formatTime(sec) {
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${s < 10 ? '0' : ''}${s}`;
+}
+
+// Web Audio API Synthesizer (Organic Groove Track)
+function startSynth() {
+    if (isMuted) return;
+    if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        audioDestination = audioCtx.createMediaStreamDestination();
+    }
+    
+    if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+
+    let beat = 0;
+    const tempo = 120; // BPM
+    const noteInterval = 60 / tempo / 2; // 8th note interval in seconds
+
+    // Synthesize looping sequence
+    let nextNoteTime = audioCtx.currentTime;
+
+    function scheduler() {
+        while (nextNoteTime < audioCtx.currentTime + 0.1) {
+            playSynthStep(beat, nextNoteTime);
+            nextNoteTime += noteInterval;
+            beat = (beat + 1) % 16;
+        }
+    }
+
+    synthInterval = setInterval(scheduler, 50);
+}
+
+function stopSynth() {
+    if (synthInterval) {
+        clearInterval(synthInterval);
+        synthInterval = null;
+    }
+}
+
+// Generates retro fresh synth notes dynamically
+function playSynthStep(beat, time) {
+    if (!audioCtx) return;
+
+    // Output to speakers and record stream
+    const masterGain = audioCtx.createGain();
+    masterGain.gain.setValueAtTime(0.12, time);
+    masterGain.connect(audioCtx.destination);
+    if (audioDestination) {
+        masterGain.connect(audioDestination);
+    }
+
+    // 1. Kick Drum (Beats 0, 4, 8, 12)
+    if (beat % 4 === 0) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(masterGain);
+
+        osc.frequency.setValueAtTime(150, time);
+        osc.frequency.exponentialRampToValueAtTime(0.01, time + 0.3);
+        gain.gain.setValueAtTime(1.2, time);
+        gain.gain.exponentialRampToValueAtTime(0.01, time + 0.3);
+
+        osc.start(time);
+        osc.stop(time + 0.3);
+    }
+
+    // 2. High hat on off-beats
+    if (beat % 2 === 1) {
+        const noise = audioCtx.createOscillator(); // Or filtered white noise
+        const gain = audioCtx.createGain();
+        noise.type = 'triangle';
+        noise.connect(gain);
+        gain.connect(masterGain);
+
+        noise.frequency.setValueAtTime(10000, time);
+        gain.gain.setValueAtTime(0.08, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
+
+        noise.start(time);
+        noise.stop(time + 0.06);
+    }
+
+    // 3. Melodic organic pluck notes
+    // Pentatonic scale of G major: G (196Hz), A (220Hz), B (247Hz), D (293Hz), E (329Hz), G (392Hz)
+    const melody = [196, 220, 247, 293, 329, 392, 440, 587];
+    const sequence = [0, -1, 3, 5, 2, -1, 4, 7, 1, -1, 3, 6, 2, 5, 1, 0];
+    const noteIdx = sequence[beat];
+
+    if (noteIdx !== -1 && beat % 2 === 0) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.connect(gain);
+        gain.connect(masterGain);
+
+        const freq = melody[noteIdx];
+        osc.frequency.setValueAtTime(freq, time);
+        gain.gain.setValueAtTime(0.4, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.4);
+
+        osc.start(time);
+        osc.stop(time + 0.4);
+    }
+}
+
+// Play synthesized sound effects (Swoosh, Chimes, Clicks)
+function playAudioEffect(type, timeOffset = 0) {
+    if (isMuted && !audioDestination) return; // Record even if muted!
+    
+    if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        audioDestination = audioCtx.createMediaStreamDestination();
+    }
+    
+    const time = audioCtx.currentTime + timeOffset;
+    
+    // Custom routing node
+    const effectGain = audioCtx.createGain();
+    effectGain.connect(audioCtx.destination);
+    if (audioDestination) {
+        effectGain.connect(audioDestination);
+    }
+    
+    if (type === 'swoosh') {
+        // Synthesize transition sweeps using frequency sweep on sawtooth oscillator
+        const osc = audioCtx.createOscillator();
+        const filter = audioCtx.createBiquadFilter();
+        const gain = audioCtx.createGain();
+        
+        osc.type = 'sawtooth';
+        filter.type = 'bandpass';
+        filter.Q.setValueAtTime(3.0, time);
+        
+        osc.frequency.setValueAtTime(60, time);
+        osc.frequency.exponentialRampToValueAtTime(650, time + 0.45);
+        filter.frequency.setValueAtTime(80, time);
+        filter.frequency.exponentialRampToValueAtTime(750, time + 0.45);
+        
+        gain.gain.setValueAtTime(0.001, time);
+        gain.gain.linearRampToValueAtTime(0.12, time + 0.15);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.5);
+        
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(effectGain);
+        
+        osc.start(time);
+        osc.stop(time + 0.55);
+    } else if (type === 'chime') {
+        // Outro chime: chord G6 (1567Hz) -> B6 (1975Hz) -> D7 (2349Hz) -> G7 (3135Hz)
+        const notes = [1567.98, 1975.53, 2349.32, 3135.96];
+        notes.forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, time + idx * 0.08);
+            
+            gain.gain.setValueAtTime(0.0, time);
+            gain.gain.linearRampToValueAtTime(0.08, time + idx * 0.08 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, time + idx * 0.08 + 1.2);
+            
+            osc.connect(gain);
+            gain.connect(effectGain);
+            
+            osc.start(time + idx * 0.08);
+            osc.stop(time + idx * 0.08 + 1.3);
+        });
+    } else if (type === 'click') {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(750, time);
+        osc.frequency.exponentialRampToValueAtTime(180, time + 0.08);
+        
+        gain.gain.setValueAtTime(0.08, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.08);
+        
+        osc.connect(gain);
+        gain.connect(effectGain);
+        osc.start(time);
+        osc.stop(time + 0.09);
+    }
+}
+
+// Setup Event Listeners
+function setupEventListeners() {
+    btnAddSlide.addEventListener('click', addSlide);
+    
+    btnPlayPause.addEventListener('click', () => {
+        if (isPlaying) {
+            pauseVideo();
+        } else {
+            playVideo();
+        }
+    });
+
+    btnStop.addEventListener('click', () => {
+        pauseVideo();
+        lastSlideIndex = -1;
+        currentTime = 0;
+        if (customAudio) customAudio.currentTime = 0;
+        selectSlide(0);
+        updateProgressBar();
+        drawFrame(0);
+    });
+
+    progressTrack.addEventListener('click', (e) => {
+        const rect = progressTrack.getBoundingClientRect();
+        const clickRatio = (e.clientX - rect.left) / rect.width;
+        const total = getTotalDuration();
+        currentTime = clickRatio * total;
+        if (customAudio) customAudio.currentTime = currentTime;
+        updateProgressBar();
+        drawFrame(currentTime);
+    });
+
+    // Inputs listener -> state updating
+    inpTextAr.addEventListener('input', () => {
+        slides[activeSlideIndex].textAr = inpTextAr.value;
+        renderTimeline();
+        drawFrame(currentTime);
+    });
+
+    inpTextEn.addEventListener('input', () => {
+        slides[activeSlideIndex].textEn = inpTextEn.value;
+        drawFrame(currentTime);
+    });
+
+    inpDuration.addEventListener('change', () => {
+        let val = parseFloat(inpDuration.value);
+        if (isNaN(val) || val < 1) val = 1;
+        slides[activeSlideIndex].duration = val;
+        renderTimeline();
+        updateTotalTimeLabel();
+        drawFrame(currentTime);
+    });
+
+    inpTextEffect.addEventListener('change', () => {
+        slides[activeSlideIndex].textEffect = inpTextEffect.value;
+        drawFrame(currentTime);
+    });
+
+    inpImageEffect.addEventListener('change', () => {
+        slides[activeSlideIndex].imageEffect = inpImageEffect.value;
+        drawFrame(currentTime);
+    });
+
+    // Custom image upload
+    inpCustomFile.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            const dataUrl = event.target.result;
+            const img = new Image();
+            img.src = dataUrl;
+            img.onload = () => {
+                // Cache custom image with unique base ID
+                const customId = 'custom_' + Date.now();
+                imageCache[customId] = img;
+                
+                // Assign to slide
+                const slide = slides[activeSlideIndex];
+                slide.customImage = dataUrl;
+                slide.imageId = customId;
+                
+                renderTimeline();
+                drawFrame(currentTime);
+            };
+        };
+        reader.readAsDataURL(file);
+    });
+
+    // Mute synthesizer audio
+    btnAudioMute.addEventListener('click', () => {
+        isMuted = !isMuted;
+        if (isMuted) {
+            stopSynth();
+            if (customAudio) customAudio.muted = true;
+            btnAudioMute.innerHTML = '<i class="fa-solid fa-volume-xmark"></i>';
+        } else {
+            if (isPlaying && !customAudio) startSynth();
+            if (customAudio) customAudio.muted = false;
+            btnAudioMute.innerHTML = '<i class="fa-solid fa-volume-high"></i>';
+        }
+    });
+
+    // Custom background audio upload
+    const inpCustomAudio = document.getElementById('inp-custom-audio');
+    inpCustomAudio.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        playAudioEffect('click');
+        const fileURL = URL.createObjectURL(file);
+
+        if (!customAudio) {
+            customAudio = new Audio();
+            customAudio.crossOrigin = 'anonymous';
+        }
+        customAudio.src = fileURL;
+        customAudio.load();
+
+        customAudio.oncanplaythrough = () => {
+            // Mute background synth loop
+            stopSynth();
+            
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                audioDestination = audioCtx.createMediaStreamDestination();
+            }
+            
+            if (!customAudioSource) {
+                customAudioSource = audioCtx.createMediaElementSource(customAudio);
+                customAudioSource.connect(audioCtx.destination);
+                if (audioDestination) {
+                    customAudioSource.connect(audioDestination);
+                }
+            }
+
+            // Sync visual track metadata card
+            document.querySelector('.audio-title').textContent = file.name.substring(0, 16) + '...';
+            document.querySelector('.audio-author').textContent = 'الملف المرفوع';
+        };
+    });
+
+    // Export Process Triggers
+    btnExportMp4.addEventListener('click', () => exportVideoFile('mp4'));
+    btnExportWebm.addEventListener('click', () => exportVideoFile('webm'));
+    
+    btnCloseModal.addEventListener('click', () => {
+        exportModal.classList.remove('active');
+    });
+}
+
+// Playback Logic
+function playVideo() {
+    if (isPlaying) return;
+    isPlaying = true;
+    lastSlideIndex = -1;
+    btnPlayPause.innerHTML = '<i class="fa-solid fa-pause"></i>';
+    lastFrameTime = performance.now();
+    
+    if (customAudio) {
+        customAudio.currentTime = currentTime;
+        customAudio.play();
+    } else {
+        startSynth();
+    }
+    
+    animationFrameId = requestAnimationFrame(videoLoop);
+}
+
+function pauseVideo() {
+    if (!isPlaying) return;
+    isPlaying = false;
+    btnPlayPause.innerHTML = '<i class="fa-solid fa-play"></i>';
+    
+    if (customAudio) {
+        customAudio.pause();
+    } else {
+        stopSynth();
+    }
+    
+    cancelAnimationFrame(animationFrameId);
+}
+
+function videoLoop(now) {
+    if (!isPlaying) return;
+
+    const delta = (now - lastFrameTime) / 1000;
+    lastFrameTime = now;
+    
+    currentTime += delta;
+    const totalDuration = getTotalDuration();
+
+    if (currentTime >= totalDuration) {
+        currentTime = 0; // Loop or stop
+        pauseVideo();
+        selectSlide(0);
+        updateProgressBar();
+        drawFrame(0);
+        return;
+    }
+
+    updateProgressBar();
+    drawFrame(currentTime);
+    
+    // Sync Timeline selected card
+    let timeSum = 0;
+    let foundIndex = 0;
+    for (let i = 0; i < slides.length; i++) {
+        timeSum += slides[i].duration;
+        if (currentTime < timeSum) {
+            foundIndex = i;
+            break;
+        }
+    }
+    if (foundIndex !== activeSlideIndex) {
+        activeSlideIndex = foundIndex;
+        // Select slide without changing timeline scroll/jumping cursor focus
+        document.querySelectorAll('.slide-card').forEach((c, idx) => {
+            if (idx === foundIndex) c.classList.add('active');
+            else c.classList.remove('active');
+        });
+        // Sync active inputs
+        const slide = slides[foundIndex];
+        inpTextAr.value = slide.textAr;
+        inpTextEn.value = slide.textEn;
+        inpDuration.value = slide.duration;
+        inpTextEffect.value = slide.textEffect;
+        inpImageEffect.value = slide.imageEffect;
+    }
+
+    animationFrameId = requestAnimationFrame(videoLoop);
+}
+
+function updateProgressBar() {
+    const total = getTotalDuration();
+    const ratio = Math.min(100, (currentTime / total) * 100);
+    progressFill.style.width = `${ratio}%`;
+    currentTimerLabel.textContent = formatTime(currentTime);
+}
+
+// Core drawing engine
+function drawFrame(globalTime) {
+    const totalDur = getTotalDuration();
+    if (globalTime < 0) globalTime = 0;
+    if (globalTime > totalDur) globalTime = totalDur;
+
+    // 1. Identify active slide and local slide progress time
+    let timeAccumulator = 0;
+    let targetSlide = slides[0];
+    let slideIndex = 0;
+    
+    for (let i = 0; i < slides.length; i++) {
+        const nextAccumulator = timeAccumulator + slides[i].duration;
+        if (globalTime <= nextAccumulator) {
+            targetSlide = slides[i];
+            slideIndex = i;
+            break;
+        }
+        timeAccumulator = nextAccumulator;
+        if (i === slides.length - 1) { // Fallback at end
+            targetSlide = slides[i];
+            slideIndex = i;
+        }
+    }
+
+    const localTime = globalTime - timeAccumulator;
+    const progress = localTime / targetSlide.duration; // 0.0 -> 1.0
+
+    // Trigger transition sound effects when crossing slide boundaries
+    if (slideIndex !== lastSlideIndex) {
+        if (lastSlideIndex !== -1) {
+            playAudioEffect('swoosh');
+            if (slideIndex === slides.length - 1) {
+                // Outro major chime for final slide
+                playAudioEffect('chime', 0.2);
+            }
+        }
+        lastSlideIndex = slideIndex;
+    }
+
+    // Clear Canvas
+    ctx.fillStyle = '#050507';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // 2. Draw background image with Ken Burns effect
+    const imgObj = imageCache[targetSlide.imageId];
+    if (imgObj) {
+        ctx.save();
+        
+        let scale = 1.0;
+        let dx = 0;
+        let dy = 0;
+        
+        // Define pan and zoom modifiers based on preset effects
+        if (targetSlide.imageEffect === 'zoom-in') {
+            scale = 1.0 + (0.15 * progress);
+        } else if (targetSlide.imageEffect === 'pan-right') {
+            scale = 1.15;
+            dx = -(scale - 1) * canvas.width * (1 - progress) * 0.5;
+        } else if (targetSlide.imageEffect === 'pan-left') {
+            scale = 1.15;
+            dx = -(scale - 1) * canvas.width * progress * 0.5;
+        }
+
+        // Draw image keeping ratio
+        const scaleFactor = Math.max(canvas.width / imgObj.width, canvas.height / imgObj.height) * scale;
+        const w = imgObj.width * scaleFactor;
+        const h = imgObj.height * scaleFactor;
+        const x = (canvas.width - w) / 2 + dx;
+        const y = (canvas.height - h) / 2 + dy;
+
+        if (targetSlide.imageId === 'brand_logo') {
+            // Crop out the 8% white outer borders from the source image
+            const sx = imgObj.width * 0.08;
+            const sy = imgObj.height * 0.08;
+            const sw = imgObj.width * 0.84;
+            const sh = imgObj.height * 0.84;
+            ctx.drawImage(imgObj, sx, sy, sw, sh, x, y, w, h);
+        } else {
+            ctx.drawImage(imgObj, x, y, w, h);
+        }
+        ctx.restore();
+    }
+
+    // 3. Apply Cinematic Gradient overlay
+    const overlayGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    overlayGrad.addColorStop(0, 'rgba(0, 0, 0, 0.4)');
+    overlayGrad.addColorStop(0.5, 'rgba(0, 0, 0, 0.2)');
+    overlayGrad.addColorStop(1, 'rgba(0, 0, 0, 0.85)');
+    ctx.fillStyle = overlayGrad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // 4. Draw Logo (Top-Left Accent branding)
+    const logoImg = imageCache['brand_logo'];
+    if (logoImg) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(80, 80, 75, 75, 16);
+        ctx.clip();
+        // Crop 8% off the source margins to remove the white borders in watermark
+        const sx = logoImg.width * 0.08;
+        const sy = logoImg.height * 0.08;
+        const sw = logoImg.width * 0.84;
+        const sh = logoImg.height * 0.84;
+        ctx.drawImage(logoImg, sx, sy, sw, sh, 80, 80, 75, 75);
+        ctx.restore();
+    } else {
+        ctx.fillStyle = '#a3e635'; // Lime green
+        ctx.beginPath();
+        ctx.roundRect(80, 80, 75, 75, 16);
+        ctx.fill();
+    }
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 28px Cairo';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    // Draw only bilingual brand name
+    ctx.fillText('فرضتك | FURDTK', 175, 118);
+
+    // 5. Draw Dynamic Text Effects
+    drawTextWithEffects(targetSlide, progress);
+}
+
+// Kinetic & Premium typography drawer
+function drawTextWithEffects(slide, progress) {
+    const midX = canvas.width / 2;
+    const midY = canvas.height * 0.72; // Position in lower-middle of canvas
+
+    ctx.save();
+    
+    // Arabic text settings
+    ctx.font = '900 80px Cairo';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.direction = 'rtl';
+
+    // Shadows
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+    ctx.shadowBlur = 25;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 4;
+
+    const effect = slide.textEffect;
+
+    // Local timing segments
+    const entryDuration = 0.20; // first 20% is entry animation
+    const exitDuration = 0.15; // last 15% is exit animation
+    
+    let alpha = 1.0;
+    let scale = 1.0;
+    let offsetY = 0;
+    let letterRevealCount = 1.0; // for split-reveal
+
+    if (progress < entryDuration) {
+        const t = progress / entryDuration; // 0.0 -> 1.0
+        // Easing cubic out
+        const ease = 1 - Math.pow(1 - t, 3);
+        
+        if (effect === 'fade-up-glow') {
+            alpha = ease;
+            offsetY = (1 - ease) * 60;
+            ctx.shadowColor = `rgba(163, 230, 53, ${ease * 0.7})`;
+            ctx.shadowBlur = 40;
+        } else if (effect === 'kinetic-slide') {
+            alpha = ease;
+            offsetY = (1 - ease) * 100;
+        } else if (effect === 'split-reveal') {
+            alpha = 1.0;
+            letterRevealCount = t;
+        } else { // classic
+            alpha = ease;
+        }
+    } else if (progress > 1 - exitDuration) {
+        const t = (1 - progress) / exitDuration; // 1.0 -> 0.0
+        const ease = t * t; // ease in
+        alpha = ease;
+        if (effect === 'kinetic-slide') {
+            offsetY = (ease - 1) * 80;
+        }
+    }
+
+    // DRAW ARABIC TEXT (PRIMARY)
+    if (slide.textAr) {
+        ctx.fillStyle = '#ffffff';
+
+        // Apply specialized reveal rules
+        if (effect === 'split-reveal' && progress < entryDuration) {
+            const txt = slide.textAr;
+            const revealLen = Math.floor(txt.length * letterRevealCount);
+            const revealedText = txt.slice(0, revealLen);
+            ctx.fillText(revealedText, midX, midY + offsetY);
+        } else if (effect === 'kinetic-slide') {
+            // Apply slight tilt/skew kinetic motion
+            ctx.translate(midX, midY + offsetY);
+            ctx.fillText(slide.textAr, 0, 0);
+            ctx.translate(-midX, -(midY + offsetY));
+        } else {
+            ctx.globalAlpha = alpha;
+            ctx.fillText(slide.textAr, midX, midY + offsetY);
+        }
+    }
+
+    // DRAW ENGLISH SUBTEXT (SECONDARY)
+    if (slide.textEn) {
+        ctx.font = '600 40px Outfit';
+        ctx.fillStyle = '#a3e635'; // Lime green
+        ctx.direction = 'ltr';
+        ctx.globalAlpha = alpha;
+
+        // Extra glow overlay for glow effects
+        if (effect === 'fade-up-glow') {
+            ctx.shadowColor = 'rgba(163, 230, 53, 0.8)';
+            ctx.shadowBlur = 20;
+        }
+
+        ctx.fillText(slide.textEn, midX, midY + 80 + offsetY * 0.7);
+    }
+
+    ctx.restore();
+}
+
+// MediaRecorder Video Export Loop
+async function exportVideoFile(format = 'mp4') {
+    pauseVideo();
+    lastSlideIndex = -1;
+    
+    // UI state change
+    exportSuccessActions.style.display = 'none';
+    exportModal.classList.add('active');
+    
+    // Prep video recording
+    const stream = canvas.captureStream(30); // 30 FPS
+    
+    // Setup Audio Stream from Synthesizer
+    if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        audioDestination = audioCtx.createMediaStreamDestination();
+    }
+    
+    // Add synthesized audio tracks
+    const audioTrack = audioDestination.stream.getAudioTracks()[0];
+    if (audioTrack) {
+        stream.addTrack(audioTrack);
+    }
+
+    const recordedChunks = [];
+    
+    let selectedMimeType = 'video/mp4;codecs=h264';
+    let fileExtension = 'mp4';
+    
+    if (format === 'webm') {
+        selectedMimeType = 'video/webm;codecs=vp9,opus';
+        fileExtension = 'webm';
+    } else {
+        // Auto-detect and prioritize MP4 formats (highly supported on Mac/Chrome/Safari)
+        if (MediaRecorder.isTypeSupported('video/mp4;codecs=h264,aac')) {
+            selectedMimeType = 'video/mp4;codecs=h264,aac';
+        } else if (MediaRecorder.isTypeSupported('video/mp4;codecs=h264')) {
+            selectedMimeType = 'video/mp4;codecs=h264';
+        } else if (MediaRecorder.isTypeSupported('video/mp4')) {
+            selectedMimeType = 'video/mp4';
+        } else if (MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')) {
+            selectedMimeType = 'video/webm;codecs=vp9,opus';
+            fileExtension = 'webm';
+        } else {
+            selectedMimeType = 'video/webm';
+            fileExtension = 'webm';
+        }
+    }
+
+    const options = { mimeType: selectedMimeType, videoBitsPerSecond: 5000000 };
+    
+    let mediaRecorder;
+    try {
+        mediaRecorder = new MediaRecorder(stream, options);
+    } catch (e) {
+        // Broadest fallback
+        console.warn('Selected mimeType failed, falling back to default recorder settings.');
+        mediaRecorder = new MediaRecorder(stream);
+        fileExtension = mediaRecorder.mimeType.includes('mp4') ? 'mp4' : 'webm';
+    }
+
+    mediaRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+            recordedChunks.push(e.data);
+        }
+    };
+
+    // Play background audio source
+    if (customAudio) {
+        customAudio.currentTime = 0;
+        customAudio.play();
+    } else {
+        startSynth();
+    }
+
+    const totalDuration = getTotalDuration();
+    let exportTime = 0;
+    const intervalMs = 33; // ~30 FPS loop step
+
+    mediaRecorder.start();
+
+    // Fast synchronous rendering block representing record steps
+    const timer = setInterval(() => {
+        exportTime += intervalMs / 1000;
+        
+        // Render current export frames
+        drawFrame(exportTime);
+
+        // Update progress bar UI
+        const percentage = Math.min(100, Math.floor((exportTime / totalDuration) * 100));
+        exportPercentage.textContent = `${percentage}%`;
+        
+        // Radial circle progression indicator
+        const radius = 50;
+        const circumference = 2 * Math.PI * radius;
+        const offset = circumference - (percentage / 100) * circumference;
+        progressCircle.style.strokeDashoffset = offset;
+
+        if (exportTime >= totalDuration) {
+            clearInterval(timer);
+            mediaRecorder.stop();
+            
+            if (customAudio) {
+                customAudio.pause();
+                customAudio.currentTime = 0;
+            } else {
+                stopSynth();
+            }
+
+            // Create download link on finished recorder loop
+            mediaRecorder.onstop = () => {
+                const mime = mediaRecorder.mimeType || 'video/' + fileExtension;
+                const blob = new Blob(recordedChunks, { type: mime });
+                const videoURL = URL.createObjectURL(blob);
+                
+                btnDownloadVideo.onclick = () => {
+                    const a = document.createElement('a');
+                    a.href = videoURL;
+                    a.download = `furdtk_promo_video.${fileExtension}`;
+                    a.click();
+                };
+
+                // Show action buttons
+                exportPercentage.textContent = '100%';
+                progressCircle.style.strokeDashoffset = 0;
+                exportSuccessActions.style.display = 'flex';
+            };
+        }
+    }, intervalMs);
+}
