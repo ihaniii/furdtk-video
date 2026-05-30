@@ -121,6 +121,9 @@ let globalVoiceoverUrl = null;
 let globalVoiceoverAudio = null;
 let globalVoiceoverSource = null;
 
+// Gemini AI API Key
+let geminiApiKey = localStorage.getItem('gemini_api_key') || '';
+
 // Reusable audio element connector to mix into Web Audio context and capture stream
 function connectVoiceoverAudio(audioEl) {
     if (!audioCtx) {
@@ -152,6 +155,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     updateTotalTimeLabel();
     setupEventListeners();
     initVoiceoverControls();
+    initGeminiAI();
     
     // Draw initial frame
     drawFrame(0);
@@ -1669,4 +1673,179 @@ function syncAudioPlayback() {
         }
     });
 }
+
+// --- Gemini AI Assistant Integration ---
+
+function initGeminiAI() {
+    const btnApiSettings = document.getElementById('btn-api-settings');
+    const apiModal = document.getElementById('api-modal');
+    const btnCloseApi = document.getElementById('btn-close-api');
+    const btnSaveApi = document.getElementById('btn-save-api');
+    const inpApiKey = document.getElementById('inp-api-key');
+
+    const btnAiApply = document.getElementById('btn-ai-apply');
+    const inpAiPrompt = document.getElementById('inp-ai-prompt');
+    const inpAiMode = document.getElementById('inp-ai-mode');
+
+    // Load saved API key in modal input field
+    inpApiKey.value = geminiApiKey;
+
+    // Show/hide API modal
+    btnApiSettings.addEventListener('click', () => {
+        playAudioEffect('click');
+        apiModal.classList.add('active');
+    });
+
+    btnCloseApi.addEventListener('click', () => {
+        playAudioEffect('click');
+        apiModal.classList.remove('active');
+    });
+
+    // Save API key
+    btnSaveApi.addEventListener('click', () => {
+        playAudioEffect('click');
+        const key = inpApiKey.value.trim();
+        geminiApiKey = key;
+        localStorage.setItem('gemini_api_key', key);
+        apiModal.classList.remove('active');
+        playAudioEffect('chime');
+    });
+
+    // Apply AI generation
+    btnAiApply.addEventListener('click', async () => {
+        playAudioEffect('click');
+
+        if (!geminiApiKey) {
+            alert('يرجى تعيين مفتاح API لـ Gemini أولاً من الزر في أعلى الشاشة.');
+            apiModal.classList.add('active');
+            return;
+        }
+
+        const prompt = inpAiPrompt.value.trim();
+        if (!prompt) {
+            alert('يرجى كتابة ما تريد توليده أو تعديله.');
+            return;
+        }
+
+        const mode = inpAiMode.value; // 'single' or 'multiple'
+        
+        // Show loading state
+        btnAiApply.disabled = true;
+        btnAiApply.innerHTML = '<span>جاري...</span>';
+        
+        try {
+            const result = await callGeminiAPI(prompt, mode);
+            if (result) {
+                if (result.mode === 'single' && result.slide) {
+                    // Update current slide
+                    const slide = slides[activeSlideIndex];
+                    if (slide) {
+                        if (result.slide.textAr !== undefined) slide.textAr = result.slide.textAr;
+                        if (result.slide.textEn !== undefined) slide.textEn = result.slide.textEn;
+                        if (result.slide.duration !== undefined) slide.duration = parseFloat(result.slide.duration);
+                        if (result.slide.textEffect !== undefined) slide.textEffect = result.slide.textEffect;
+                        if (result.slide.imageEffect !== undefined) slide.imageEffect = result.slide.imageEffect;
+                    }
+                    selectSlide(activeSlideIndex);
+                    renderTimeline();
+                } else if (result.mode === 'multiple' && Array.isArray(result.slides)) {
+                    // Rebuild slides list
+                    slides = result.slides.map((s, idx) => {
+                        return {
+                            id: idx + 1,
+                            textAr: s.textAr || 'عروض فرضتك اليومية',
+                            textEn: s.textEn || 'FURDTK Daily Offers',
+                            duration: parseFloat(s.duration) || 4.0,
+                            textEffect: s.textEffect || 'kinetic-slide',
+                            imageEffect: s.imageEffect || 'zoom-in',
+                            imageId: imagesList[idx % imagesList.length].id,
+                            customImage: null
+                        };
+                    });
+                    renderTimeline();
+                    selectSlide(0);
+                    updateTotalTimeLabel();
+                }
+                playAudioEffect('chime');
+                inpAiPrompt.value = ''; // Clear prompt
+            }
+        } catch (err) {
+            alert('حدث خطأ أثناء الاتصال بـ Gemini: ' + err.message);
+        } finally {
+            btnAiApply.disabled = false;
+            btnAiApply.innerHTML = '<span>تطبيق</span>';
+        }
+    });
+}
+
+async function callGeminiAPI(userPrompt, mode) {
+    const systemPrompt = `You are a professional video advertising script and effects coordinator for the brand "FURDTK" (a fresh fruit and organic vegetables delivery store).
+Your task is to parse the user's instructions and output a structured JSON configuration representing video slides.
+You MUST output raw JSON matching the requested schema. Do not write any explanations or markdown formatting tags. Just the raw JSON content itself.
+
+Animation presets available:
+- textEffect: 'kinetic-slide', 'fade-up-glow', 'split-reveal', 'classic-elegant', 'neon-pulse', 'blur-reveal', 'typewriter', 'bounce-in'
+- imageEffect: 'zoom-in', 'zoom-out', 'pan-right', 'pan-left', 'pan-up', 'pan-down', 'rotate-zoom', 'static'
+- duration: number (between 2 and 15 seconds)
+
+Mode is: '${mode}'
+
+Response schema structure for single slide mode ('single'):
+{
+  "mode": "single",
+  "slide": {
+    "textAr": "Arabic promotional message",
+    "textEn": "English subtext translation",
+    "duration": 4.5,
+    "textEffect": "kinetic-slide",
+    "imageEffect": "zoom-in"
+  }
+}
+
+Response schema structure for multiple slides mode ('multiple') - generate between 3 and 5 slides detailing a beautiful storyline (always end with a call to action to download the app / order now):
+{
+  "mode": "multiple",
+  "slides": [
+    {
+      "textAr": "Arabic message for slide 1",
+      "textEn": "English translation for slide 1",
+      "duration": 4.0,
+      "textEffect": "neon-pulse",
+      "imageEffect": "zoom-out"
+    },
+    ...
+  ]
+}
+
+User prompt: "${userPrompt}"
+Generate the JSON output:`;
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`;
+    
+    const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            contents: [{
+                parts: [{ text: systemPrompt }]
+            }],
+            generationConfig: {
+                responseMimeType: "application/json"
+            }
+        })
+    });
+
+    if (!response.ok) {
+        throw new Error('API request failed with status ' + response.status);
+    }
+
+    const data = await response.json();
+    try {
+        const text = data.candidates[0].content.parts[0].text;
+        return JSON.parse(text);
+    } catch (e) {
+        throw new Error('تعذر تحليل استجابة الذكاء الاصطناعي كملف JSON صالح: ' + e.message);
+    }
+}
+
 

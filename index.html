@@ -45,6 +45,10 @@
             <div class="logo-text" style="font-weight: 800; font-size: 1.3rem; margin-right: 12px; direction: rtl;">استوديو فرضتك | FURDTK STUDIO</div>
         </div>
         <div class="header-actions" style="display: flex; gap: 10px;">
+            <button class="btn-outline" id="btn-api-settings" style="border-color: #818cf8; color: #818cf8;" title="إعدادات الذكاء الاصطناعي">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                <span>مساعد Gemini AI</span>
+            </button>
             <button class="btn-primary" id="btn-export-mp4">
                 <i class="fa-solid fa-cloud-arrow-down"></i>
                 <span>تصدير MP4</span>
@@ -262,6 +266,25 @@
                         </button>
                     </div>
                 </div>
+
+                <!-- Gemini AI Prompt panel -->
+                <div class="control-group" style="margin-top: 20px; border-top: 1px solid var(--border-color); padding-top: 15px;">
+                    <label class="control-label" style="display: flex; align-items: center; gap: 8px; color: #818cf8;">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                        <span>تعديل بالمساعد الذكي (Gemini AI)</span>
+                    </label>
+                    <textarea class="control-input" id="inp-ai-prompt" style="height: 70px; font-size: 0.85rem;" placeholder="مثال: اجعل النص باللون النيون واكتب 'أهلاً بكم' مع تأثير ابتعاد بطيء"></textarea>
+                    
+                    <div style="display: flex; gap: 10px; margin-top: 10px; align-items: center;">
+                        <select class="control-input control-select" id="inp-ai-mode" style="padding: 6px; font-size: 0.8rem; flex: 1; height: 35px;">
+                            <option value="single">المشهد الحالي فقط</option>
+                            <option value="multiple">إنشاء فيديو كامل جديد</option>
+                        </select>
+                        <button class="btn-primary" id="btn-ai-apply" style="padding: 8px 12px; font-size: 0.85rem; background: #818cf8; border-color: #818cf8; height: 35px;">
+                            <span>تطبيق</span>
+                        </button>
+                    </div>
+                </div>
             </div>
         </aside>
     </div>
@@ -287,6 +310,35 @@
                 </button>
                 <button class="btn-outline" id="btn-close-modal">
                     <span>إغلاق</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- GEMINI API MODAL -->
+    <div class="modal" id="api-modal">
+        <div class="modal-content" style="max-width: 450px;">
+            <h3 style="margin-bottom: 10px; font-size: 1.4rem; color: #818cf8;">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> إعدادات مساعد Gemini AI
+            </h3>
+            <p style="color: var(--text-muted); margin-bottom: 20px; font-size: 0.85rem; line-height: 1.5; direction: rtl; text-align: right;">
+                تحدث مع الذكاء الاصطناعي لإنشاء وتعديل نصوص وحركات الفيديو تلقائياً. مفتاح API الخاص بك يتم حفظه محلياً في متصفحك فقط.
+            </p>
+            
+            <div class="control-group" style="text-align: right; margin-bottom: 20px;">
+                <label class="control-label">مفتاح API Key لـ Gemini</label>
+                <input type="password" id="inp-api-key" class="control-input" placeholder="AIzaSy..." style="text-align: left; font-family: monospace;">
+                <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 5px; direction: rtl; text-align: right;">
+                    يمكنك الحصول على مفتاح مجاني من <a href="https://aistudio.google.com/" target="_blank" style="color: var(--primary); text-decoration: underline;">Google AI Studio</a>
+                </p>
+            </div>
+            
+            <div class="action-row" style="margin-top: 25px;">
+                <button class="btn-primary" id="btn-save-api" style="background: #818cf8; border-color: #818cf8;">
+                    <span>حفظ المفتاح</span>
+                </button>
+                <button class="btn-outline" id="btn-close-api">
+                    <span>إلغاء</span>
                 </button>
             </div>
         </div>
